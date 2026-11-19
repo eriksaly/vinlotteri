@@ -3,6 +3,7 @@ import api from '../../api/client'
 import type { InventoryItem, VinmonopoletProduct } from '../../types'
 import { useConfirm, ImageLightbox, CategoryChips, filterInventory } from './shared'
 import { VgRating } from '../../components/Terningkast'
+import ImportOrderCard from './ImportOrderCard'
 
 export default function InventoryTab() {
   const [items, setItems] = useState<InventoryItem[]>([])
@@ -213,6 +214,8 @@ export default function InventoryTab() {
           )}
         </div>
       </div>
+
+      <ImportOrderCard onImported={load} onToast={(msg, ok) => setToast({ msg, ok })} />
 
       <div className="card">
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -15,6 +15,9 @@ import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+// Vinmonopolet (Cloudflare) answered 429; retryAfterSeconds is how long it asks us to wait
+class VinmonopoletRateLimitedException(val retryAfterSeconds: Int) : RuntimeException("Vinmonopolet rate limit, retry after ${retryAfterSeconds}s")
+
 @Service
 class VinmonopoletService(restClientBuilder: RestClient.Builder) {
 
@@ -322,36 +325,58 @@ class VinmonopoletService(restClientBuilder: RestClient.Builder) {
 
     fun lookupProduct(code: String): VinmonopoletProductDto? {
         val trimmed = code.trim()
-        val encodedQ = URLEncoder.encode(trimmed, StandardCharsets.UTF_8)
+        // The exact-product endpoint knows every product; search misses some (e.g. Bestillingsutvalget) and can fail
+        val product = fetchProductByCode(trimmed)
+            ?: searchProductByCode(trimmed)
+            ?: return null
+        val mainCatName = product.mainCategory?.name ?: ""
+        // For beer, use the main category ("Øl") — sub-categories like "Pale ale" don't identify beer type
+        val category = if (mainCatName.equals("Øl", ignoreCase = true)) mainCatName
+                       else product.mainSubCategory?.name ?: mainCatName
+        return VinmonopoletProductDto(
+            code = product.code ?: return null,
+            name = product.name ?: return null,
+            price = product.price?.value,
+            url = "https://www.vinmonopolet.no${product.url ?: "/p/${product.code}"}",
+            category = category,
+            country = product.mainCountry?.name ?: ""
+        )
+    }
+
+    private fun searchProductByCode(code: String): ProductRaw? {
+        val encodedQ = URLEncoder.encode(code, StandardCharsets.UTF_8)
         val url = "$baseUrl/products/search?fields=FULL&pageSize=5&currentPage=0&q=$encodedQ&latitude=$storeLat&longitude=$storeLon"
         return try {
-            val raw = client.get()
-                .uri(URI.create(url))
-                .header("Accept", "application/json")
-                .retrieve()
-                .body(String::class.java) ?: return null
-            val parsed = objectMapper.readValue(raw, SearchResponse::class.java)
-            val products = parsed.products ?: emptyList()
-            val product = products.firstOrNull { it.code == trimmed }
-                ?: products.firstOrNull()
-                ?: return null
-            val mainCatName = product.mainCategory?.name ?: ""
-            // For beer, use the main category ("Øl") — sub-categories like "Pale ale" don't identify beer type
-            val category = if (mainCatName.equals("Øl", ignoreCase = true)) mainCatName
-                           else product.mainSubCategory?.name ?: mainCatName
-            VinmonopoletProductDto(
-                code = product.code ?: return null,
-                name = product.name ?: return null,
-                price = product.price?.value,
-                url = "https://www.vinmonopolet.no${product.url ?: "/p/${product.code}"}",
-                category = category,
-                country = product.mainCountry?.name ?: ""
-            )
+            val raw = client.get().uri(URI.create(url)).header("Accept", "application/json")
+                .retrieve().body(String::class.java) ?: return null
+            objectMapper.readValue(raw, SearchResponse::class.java).products.orEmpty().firstOrNull { it.code == code }
+        } catch (e: HttpClientErrorException.TooManyRequests) {
+            throw rateLimited(e)
         } catch (e: Exception) {
-            log.warn("Product lookup failed for code={}: {}", trimmed, e.message)
+            log.warn("Product search failed for code={}: {}", code, e.message)
             null
         }
     }
+
+    private fun fetchProductByCode(code: String): ProductRaw? = try {
+        client.get()
+            .uri("https://www.vinmonopolet.no/vmpws/v3/vmp/products/{code}?fields=FULL", code)
+            .header("Accept", "application/json")
+            .retrieve()
+            .body(String::class.java)
+            ?.let { objectMapper.readValue(it, ProductRaw::class.java) }
+            ?.takeIf { it.code == code }
+    } catch (e: HttpClientErrorException.NotFound) {
+        null
+    } catch (e: HttpClientErrorException.TooManyRequests) {
+        throw rateLimited(e)
+    } catch (e: RestClientException) {
+        log.warn("Exact product lookup failed for code={}: {}", code, e.message)
+        null
+    }
+
+    private fun rateLimited(e: HttpClientErrorException) =
+        VinmonopoletRateLimitedException(e.responseHeaders?.getFirst("Retry-After")?.toIntOrNull() ?: 60)
 
     // Vinmonopolet's catalogue status for a product ("aktiv", "utsolgt", "utgatt" for Utgått, ...), its
     // current price and the vintage it sells now. Null if Vinmonopolet doesn't know the varenummer.

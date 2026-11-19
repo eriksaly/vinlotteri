@@ -7,6 +7,7 @@ import no.isys.wineforall.service.DrawingService
 import no.isys.wineforall.service.InventoryService
 import no.isys.wineforall.service.LotteryService
 import no.isys.wineforall.service.PrizeService
+import no.isys.wineforall.service.VinmonopoletRateLimitedException
 import no.isys.wineforall.service.VinmonopoletService
 import no.isys.wineforall.service.WineReviewSyncJob
 import org.springframework.http.HttpStatus
@@ -157,8 +158,13 @@ class AdminController(
 
     @GetMapping("/inventory/lookup")
     fun lookupProduct(@RequestParam code: String): ResponseEntity<VinmonopoletProductDto> {
-        val product = vinmonopoletService.lookupProduct(code)
-            ?: return ResponseEntity.notFound().build()
+        val product = try {
+            vinmonopoletService.lookupProduct(code)
+        } catch (e: VinmonopoletRateLimitedException) {
+            // Not "not found": tell the client how long to wait
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", e.retryAfterSeconds.toString()).build()
+        } ?: return ResponseEntity.notFound().build()
         return ResponseEntity.ok(product)
     }
 
