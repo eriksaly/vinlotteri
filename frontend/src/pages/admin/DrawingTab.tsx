@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react'
 import api from '../../api/client'
 import { playTick, playWinnerSound, preloadOpenings, type Opening } from '../../audio'
-import type { Buyer, LotteryInfo, LotteryPrize, Winner, DrawResult } from '../../types'
+import type { Buyer, InventoryItem, LotteryInfo, LotteryPrize, Winner, DrawResult } from '../../types'
 import { useConfirm, isBeer, isSpirit, isSparkling } from './shared'
 import OpeningCelebration, { type Drink } from './OpeningCelebration'
+import { Terningkast } from '../../components/Terningkast'
 
 const OVERLAY_Z = 2000
 const CONFETTI_Z = OVERLAY_Z + 1000
@@ -223,7 +224,10 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
                             Premie #{nextPrize.position}
                           </div>
                           {nextPrize.items.map(item => (
-                            <div key={item.id} style={{ fontSize: '0.88rem', fontWeight: 600, lineHeight: 1.4 }}>{item.name}</div>
+                            <div key={item.id} style={{ fontSize: '0.88rem', fontWeight: 600, lineHeight: 1.4 }}>
+                              {item.name}
+                              <DrawVgRating item={item} size={18} />
+                            </div>
                           ))}
                         </div>
                       </>
@@ -383,6 +387,7 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
                       {nextPrize.items.map(item => (
                         <div key={item.id} style={{ color: 'white', fontWeight: 600, fontSize: 'min(3vw, 1rem)', lineHeight: 1.4, overflowWrap: 'break-word', wordBreak: 'break-word' }}>
                           {item.name}
+                          <DrawVgRating item={item} size={22} />
                         </div>
                       ))}
                     </div>
@@ -457,7 +462,10 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
                     </div>
                     <div style={{ textAlign: 'center' }}>
                       {nextPrize.items.map(item => (
-                        <div key={item.id} style={{ color: 'white', fontWeight: 700, fontSize: 'min(4vw, 1.6rem)', lineHeight: 1.35 }}>{item.name}</div>
+                        <div key={item.id} style={{ color: 'white', fontWeight: 700, fontSize: 'min(4vw, 1.6rem)', lineHeight: 1.35 }}>
+                          {item.name}
+                          <DrawVgRating item={item} size="1.4em" />
+                        </div>
                       ))}
                     </div>
                   </>) : (
@@ -482,6 +490,19 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
       )}
       {dialog}
     </div>
+  )
+}
+
+// VG's points and terningkast after a prize's name on the dark draw screen, or nothing when VG hasn't
+// reviewed it. Not a link like VgRating, since a click on the draw screen moves the draw along.
+function DrawVgRating({ item, size }: { item: InventoryItem; size: number | string }) {
+  if (item.vgScore == null || item.vgGrade == null) return null
+  return (
+    <span style={{ whiteSpace: 'nowrap', marginLeft: '0.5em' }} title={`VG: ${item.vgScore} poeng, terningkast ${item.vgGrade}`}>
+      <span style={{ color: '#e8c84a', fontWeight: 700 }}>{item.vgScore}</span>
+      <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.8em', fontWeight: 400 }}> p</span>
+      <Terningkast grade={item.vgGrade} size={size} style={{ marginLeft: '0.3em', verticalAlign: '-0.2em' }} />
+    </span>
   )
 }
 

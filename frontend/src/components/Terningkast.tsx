@@ -1,16 +1,15 @@
 import { Link } from 'react-router-dom'
 
 // VG's terningkast dice, served from public/terningkast/1.svg–6.svg
-export function Terningkast({ grade, size, style }: { grade: number; size: number; style?: React.CSSProperties }) {
+// size is in pixels, or a CSS length such as '1.4em' to scale with the text around it
+export function Terningkast({ grade, size, style }: { grade: number; size: number | string; style?: React.CSSProperties }) {
   if (grade < 1 || grade > 6) return <span style={style}>{grade}</span>
   return (
     <img
       src={`/terningkast/${grade}.svg`}
       alt={`Terningkast ${grade}`}
       title={`Terningkast ${grade}`}
-      width={size}
-      height={size}
-      style={{ verticalAlign: 'middle', ...style }}
+      style={{ width: size, height: size, verticalAlign: 'middle', ...style }}
     />
   )
 }
