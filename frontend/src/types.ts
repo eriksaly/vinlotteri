@@ -130,6 +130,15 @@ export interface DrawResult {
   prize?: LotteryPrize | null
 }
 
+// A closed lottery as it stood before its draw: every ticket in the buyers, no prize won yet,
+// and the recorded winners in the order they were drawn
+export interface LotteryReplay {
+  lottery: LotteryInfo
+  buyers: Buyer[]
+  prizes: LotteryPrize[]
+  winners: Winner[]
+}
+
 export interface VinmonopoletProduct {
   code: string
   name: string

@@ -121,6 +121,10 @@ class AdminController(
     @GetMapping("/winners")
     fun getWinners(): List<WinnerDto> = drawingService.getCurrentWinners()
 
+    // Read-only: the draw itself is simulated in the browser
+    @GetMapping("/lottery/{id}/replay")
+    fun getReplay(@PathVariable id: Long): LotteryReplayDto = lotteryService.getReplay(id)
+
     // --- Cellar balance (spent vs. prize value) ---
 
     @GetMapping("/statistics/balance")

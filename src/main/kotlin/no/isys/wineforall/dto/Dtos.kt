@@ -136,6 +136,15 @@ data class WinnerDto(
     val prize: LotteryPrizeDto? = null
 )
 
+// A closed lottery as it stood before its draw, for simulating the draw in the browser: every ticket
+// still in the buyers, no prize won yet, and the recorded winners in the order they were drawn
+data class LotteryReplayDto(
+    val lottery: LotteryInfoDto,
+    val buyers: List<BuyerDto>,
+    val prizes: List<LotteryPrizeDto>,
+    val winners: List<WinnerDto>
+)
+
 data class ParticipantStatsDto(
     val participantId: Long,
     val name: String,

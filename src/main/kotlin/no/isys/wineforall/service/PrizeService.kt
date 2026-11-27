@@ -27,8 +27,12 @@ class PrizeService(
     fun getPrizesForCurrentLottery(): List<LotteryPrizeDto> {
         val lottery = getCurrentActiveOrDrawingLottery() ?: return emptyList()
         val winners = winnerRepo.findAllByLotteryWithPrizeOrderByPosition(lottery)
-        return prizeRepo.findAllByLotteryOrderByPosition(lottery).toDtos(winners)
+        return getPrizes(lottery, winners)
     }
+
+    // Any lottery's prizes, each marked as won by the winner in `winners` who got it
+    fun getPrizes(lottery: Lottery, winners: List<Winner>): List<LotteryPrizeDto> =
+        prizeRepo.findAllByLotteryOrderByPosition(lottery).toDtos(winners)
 
     @Transactional
     fun setPrizeSlots(count: Int): List<LotteryPrizeDto> {

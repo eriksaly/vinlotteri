@@ -8,6 +8,7 @@ import WineReviews from './pages/WineReviews'
 import WineProductPage from './pages/WineProductPage'
 import Login from './pages/admin/Login'
 import Dashboard from './pages/admin/Dashboard'
+import ReplayPage from './pages/admin/ReplayPage'
 import AccessDenied from './pages/AccessDenied'
 
 interface AuthContextValue {
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="/vinanmeldelser/:productId" element={<ProtectedRoute><WineProductPage /></ProtectedRoute>} />
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="/admin/dashboard/:tab?" element={<ProtectedRoute requiredRole="ADMIN"><Dashboard /></ProtectedRoute>} />
+          <Route path="/admin/simulering/:lotteryId" element={<ProtectedRoute requiredRole="ADMIN"><ReplayPage /></ProtectedRoute>} />
           <Route path="/ikke-verdig" element={<AccessDenied />} />
           {/* Legacy redirect */}
           <Route path="/admin/login" element={<Navigate to="/login" replace />} />

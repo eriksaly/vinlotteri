@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react'
-import api from '../../api/client'
 import { playTick, playWinnerSound, preloadOpenings, type Opening } from '../../audio'
-import type { Buyer, InventoryItem, LotteryInfo, LotteryPrize, Winner, DrawResult } from '../../types'
+import type { Buyer, InventoryItem, LotteryInfo, LotteryPrize, Winner } from '../../types'
+import { apiBackend, type DrawingBackend } from './drawingBackend'
 import { useConfirm, isBeer, isSpirit, isSparkling } from './shared'
 import OpeningCelebration, { type Drink } from './OpeningCelebration'
 import { Terningkast } from '../../components/Terningkast'
@@ -9,7 +9,12 @@ import { Terningkast } from '../../components/Terningkast'
 const OVERLAY_Z = 2000
 const CONFETTI_Z = OVERLAY_Z + 1000
 
-export default function DrawingTab({ lottery, onLotteryChange }: { lottery: LotteryInfo | null; onLotteryChange: () => Promise<void> }) {
+export default function DrawingTab({ lottery, onLotteryChange, backend = apiBackend }: {
+  lottery: LotteryInfo | null
+  onLotteryChange: () => Promise<void>
+  // A replay passes its own, so its draw never reaches the server
+  backend?: DrawingBackend
+}) {
   const [winners, setWinners] = useState<Winner[]>([])
   const [buyers, setBuyers] = useState<Buyer[]>([])
   const [prizes, setPrizes] = useState<LotteryPrize[]>([])
@@ -25,6 +30,13 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
   // Persist the wheel's rotation across inline↔fullscreen remounts so it doesn't
   // jump to a random angle when the fullscreen overlay closes.
   const wheelAngleRef = useRef<number>(Math.random() * Math.PI * 2)
+  // A draw in progress stops at its next await once the screen is gone, so a replay restarted
+  // mid-spin doesn't play the discarded draw's winner sound over the new run
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -42,16 +54,12 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
   }, [showWheel, phase])
 
   const load = useCallback(async () => {
-    const [w, b, p] = await Promise.all([
-      api.get<Winner[]>('/api/admin/winners'),
-      api.get<Buyer[]>('/api/admin/buyers'),
-      api.get<LotteryPrize[]>('/api/admin/lottery/current/prizes'),
-    ])
-    setWinners(w.data)
-    setBuyers(b.data)
-    setPrizes(p.data)
-    setWineCount(p.data.length > 0 ? p.data.length : 5)
-  }, [])
+    const { winners: w, buyers: b, prizes: p } = await backend.load()
+    setWinners(w)
+    setBuyers(b)
+    setPrizes(p)
+    setWineCount(p.length > 0 ? p.length : 5)
+  }, [backend])
 
   useEffect(() => { load() }, [load])
 
@@ -64,7 +72,7 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
 
   const startDrawing = async () => {
     try {
-      await api.post('/api/admin/lottery/start-drawing', { wineCount })
+      await backend.startDrawing(wineCount)
       setShowStartForm(false)
       await onLotteryChange()
     } catch (e: unknown) {
@@ -84,6 +92,7 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
 
     // Pause 1 s so viewers can orient on the wheel before it starts spinning
     await new Promise(r => setTimeout(r, 1000))
+    if (!mountedRef.current) return
 
     let resolveWinner!: (v: { participantId: number; ticketNumber: number }) => void
     let rejectWinner!: (e: unknown) => void
@@ -94,22 +103,22 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
     ) ?? Promise.resolve()
 
     try {
-      const result = await api.post<DrawResult>('/api/admin/lottery/draw')
-      resolveWinner({ participantId: result.data.winner.participantId, ticketNumber: result.data.winner.ticketNumber })
+      const result = await backend.draw()
+      resolveWinner({ participantId: result.winner.participantId, ticketNumber: result.winner.ticketNumber })
       await spinPromise
-      setLatestWinner(result.data.winner)
-      setRemainingTickets(result.data.remainingTickets)
-      setWinners(prev => [...prev, result.data.winner])
-      const [b, p] = await Promise.all([
-        api.get<Buyer[]>('/api/admin/buyers'),
-        api.get<LotteryPrize[]>('/api/admin/lottery/current/prizes'),
-      ])
-      setBuyers(b.data)
-      setPrizes(p.data)
+      if (!mountedRef.current) return
+      setLatestWinner(result.winner)
+      setRemainingTickets(result.remainingTickets)
+      setWinners(prev => [...prev, result.winner])
+      const { buyers: b, prizes: p } = await backend.load()
+      if (!mountedRef.current) return
+      setBuyers(b)
+      setPrizes(p)
       setPhase('winner')
-      playWinnerSound(openingFor(p.data.find(prize => prize.position === result.data.winner.position)))
+      playWinnerSound(openingFor(p.find(prize => prize.position === result.winner.position)))
     } catch (e: unknown) {
       rejectWinner(e)
+      if (!mountedRef.current) return
       setPhase('idle')
       setShowWheel(false)
       setToast((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Feil ved trekning')
@@ -117,9 +126,9 @@ export default function DrawingTab({ lottery, onLotteryChange }: { lottery: Lott
   }
 
   const finishLottery = async () => {
-    if (!await confirm('Avslutte lotteriet? Statistikken blir offentlig tilgjengelig.')) return
+    if (!await confirm(backend.finishPrompt)) return
     try {
-      await api.post('/api/admin/lottery/finish')
+      await backend.finish()
       await onLotteryChange()
     } catch (e: unknown) {
       setToast((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Feil')

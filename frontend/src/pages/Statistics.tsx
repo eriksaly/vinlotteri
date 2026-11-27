@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import api from '../api/client'
 import type { AllTimeStatistics, InventoryItem, LotteryStatistics, Streak, Winner } from '../types'
 import NavBar from '../components/NavBar'
+import { useAuth } from '../App'
 import { ImageLightbox } from './admin/shared'
 
 export default function StatisticsPage() {
@@ -12,6 +13,7 @@ export default function StatisticsPage() {
   const [expandedLottery, setExpandedLottery] = useState<number | null>(null)
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
   const [selectedParticipant, setSelectedParticipant] = useState<SelectedParticipant | null>(null)
+  const { user } = useAuth()
   useEffect(() => {
     api.get<AllTimeStatistics>('/api/statistics')
       .then(r => setStats(r.data))
@@ -240,8 +242,14 @@ export default function StatisticsPage() {
                           <div style={{ borderTop: '1px solid var(--border)' }}>
                             {/* Winners list */}
                             <div style={{ padding: '1rem 1.5rem 0.5rem' }}>
-                              <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                Vinnere
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                  Vinnere
+                                </div>
+                                {/* Runs the draw again without saving anything, for trying out the draw screen */}
+                                {user?.role === 'ADMIN' && (
+                                  <Link to={`/admin/simulering/${lottery.lotteryId}`} className="btn btn-outline btn-sm">🧪 Simuler trekningen</Link>
+                                )}
                               </div>
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: '0.75rem' }}>
                                 {lottery.winners.map(w => <WinnerCard key={w.position} winner={w} onImageClick={setLightbox} onOpenParticipant={setSelectedParticipant} />)}

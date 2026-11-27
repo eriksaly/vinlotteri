@@ -15,6 +15,7 @@ class LotteryService(
     private val winnerRepo: WinnerRepository,
     private val prizeRepo: LotteryPrizeRepository,
     private val inventoryService: InventoryService,
+    private val prizeService: PrizeService,
     @Value("\${app.vipps-number}") private val vippsNumber: String,
     @Value("\${app.price-per-ticket:5}") private val pricePerTicket: Int
 ) {
@@ -60,6 +61,27 @@ class LotteryService(
         return lotteryRepo.save(lottery).toInfoDto()
     }
 
+    // --- Replay ---
+
+    /**
+     * A closed lottery as it stood just before its draw, so the draw can be simulated in the browser
+     * without touching the real data. Read-only: Hibernate won't flush and Postgres refuses writes
+     * on the read-only connection.
+     */
+    @Transactional(readOnly = true)
+    fun getReplay(lotteryId: Long): LotteryReplayDto {
+        val lottery = lotteryRepo.findById(lotteryId).orElseThrow { IllegalArgumentException("Lotteriet finnes ikke") }
+        require(lottery.status == LotteryStatus.CLOSED) { "Bare avsluttede lotterier kan spilles av" }
+        val winners = winnerRepo.findAllByLotteryWithPrizeOrderByPosition(lottery)
+        return LotteryReplayDto(
+            lottery = lottery.toInfoDto(),
+            buyers = ticketRepo.findAllByLotteryWithParticipant(lottery).toBuyerDtos(),
+            // No winners passed, so no prize is marked as won yet
+            prizes = prizeService.getPrizes(lottery, emptyList()),
+            winners = winners.map { it.toDto() }
+        )
+    }
+
     // --- Buyers ---
 
     fun getBuyers(): List<BuyerDto> {
@@ -68,9 +90,12 @@ class LotteryService(
             ticketRepo.findAllByLotteryAndWonWithParticipant(lottery, false)
         else
             ticketRepo.findAllByLotteryWithParticipant(lottery)
-        val totalTickets = tickets.size.toLong()
+        return tickets.toBuyerDtos()
+    }
 
-        return tickets.groupBy { it.participant.id }
+    private fun List<Ticket>.toBuyerDtos(): List<BuyerDto> {
+        val totalTickets = size.toLong()
+        return groupBy { it.participant.id }
             .map { (_, participantTickets) ->
                 val participant = participantTickets.first().participant
                 val count = participantTickets.size.toLong()
