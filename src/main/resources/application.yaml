@@ -29,6 +29,12 @@ spring:
     hikari:
       connection-timeout: 30000
       maximum-pool-size: 5
+      # Let Neon scale to zero: by default Hikari keeps all 5 connections open and pings each one
+      # every 2 minutes, which counts as activity and keeps the compute (and the bill) running 24/7.
+      # Close idle connections after a minute instead and don't ping them
+      minimum-idle: 0
+      idle-timeout: 60000
+      keepalive-time: 0
   jpa:
     hibernate:
       ddl-auto: update
@@ -41,6 +47,11 @@ spring:
       # Sessions live in Postgres so logins survive a backend restart; creates the SPRING_SESSION
       # tables on first startup (later runs hit "already exists", which continue-on-error ignores)
       initialize-schema: always
+      # The default deletes expired sessions every minute, so Neon never goes 5 minutes without a
+      # query and never scales to zero. Once a night is enough with 30-day sessions. Runs in the
+      # server's zone (UTC): 02:00 UTC falls inside the nightly VG/Vinmonopolet jobs, which wake the
+      # database anyway
+      cleanup-cron: "0 0 2 * * *"
   servlet:
     multipart:
       max-file-size: 5MB
